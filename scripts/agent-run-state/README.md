@@ -1,0 +1,7 @@
+# Versioned agent lifecycle transitions
+
+Create one queued run row per tenant/run ID with version zero. A trusted orchestrator reads the current version and calls advance_agent_run with that version, target state and unique transition UUID. Allowed transitions: queued to running or cancelled; running to waiting/succeeded/failed/cancelled; waiting to running/failed/cancelled. Terminal states cannot reopen. A successful conditional UPDATE returns one row and increments version exactly once; zero rows mean no transition.
+
+After ambiguous commits, read current state and compare last_transition. If another transition superseded it, this schema cannot prove the earlier result; use an append-only transition ledger if that guarantee is required. Reusing an immediately previous transition ID is rejected, but callers must allocate globally unique IDs and must not reuse historical ones. Serializable transaction retries are required where applicable. The state change does not execute or fence external actions. Restrict table writes to trusted services, enforce tenant authorization separately, and use non-reused run IDs.
+
+Run schema.sql followed by test.sql in the same empty disposable CockroachDB session with errexit enabled. The assertions exercise illegal transitions, stale versions, replay, waiting/resume, terminal states and tenant separation. No engine change or claim of exactly-once side effects.
